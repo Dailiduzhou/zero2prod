@@ -1,0 +1,23 @@
+[package]
+name = "zero2prod"
+version = "0.1.0"
+edition = "2021"
+authors = ["LukeMathWalker <rust@lpalmieri.com>"]
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 01）"
+license = "MIT OR Apache-2.0"
+
+# 拆分为 [lib] + [[bin]]：核心逻辑放库里，方便集成测试像外部调用方一样直接导入启动
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+path = "src/main.rs"
+name = "zero2prod"
+
+[dependencies]
+actix-web = "4"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+# 仅测试依赖，不会打进生产二进制；使用 rustls-tls 避免缺少系统 OpenSSL 头文件导致编译失败
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

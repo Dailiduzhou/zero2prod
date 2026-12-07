@@ -1,0 +1,67 @@
+# Stage 01 CI 流水线：将代码格式、静态检查、自动化测试与 Rustdoc 文档检查固化为提交门禁
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "stage-*"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
+      - "stage-*"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # 格式检查（对应 Go 的 gofmt）
+  fmt:
+    name: Format (rustfmt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  # 静态代码分析（对应 Go 的 golangci-lint），警告视为失败
+  clippy:
+    name: Lint (clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets -- -D warnings
+
+  # 运行单元测试与黑盒集成测试
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+
+  # 校验 Rustdoc 注释无警告，并将生成的 HTML 文档上传为产物
+  doc:
+    name: Documentation (rustdoc)
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo doc --no-deps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustdoc-html
+          path: target/doc/

@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 07）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 08）"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -17,6 +17,8 @@ name = "zero2prod"
 time = { version = "0.3", default-features = false, features = ["std"] }
 actix-web = "4"
 anyhow = "1.0.40"
+argon2 = { version = "0.5", features = ["std"] }
+base64 = "0.22"
 config = { version = "0.14", default-features = false, features = ["yaml"] }
 rand = { version = "0.8", features = ["std_rng"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

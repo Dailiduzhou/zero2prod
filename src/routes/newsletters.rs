@@ -1,14 +1,18 @@
-//! 初版邮件期刊群发端点（`POST /newsletters`）。
+//! 邮件期刊群发端点（`POST /newsletters`，Stage 08：HTTP Basic Auth 保护）。
 //!
-//! 当前为同步直发初版（暂未鉴权与异步队列化），重点演示 `anyhow` / `thiserror` 错误处理与部分脏数据容错；
-//! 鉴权与幂等异步投递将分别在 Stage 08（Basic Auth）、Stage 09（Redis Session）、Stage 10（幂等与后台 Worker）演进完善。
+//! 保留 JSON API 契约，通过 `Authorization: Basic ...` 请求头与 Argon2id 校验保护群发能力；
+//! Stage 09 将进一步演进为 Redis Session 鉴权的后台管理系统，Stage 10 引入幂等与异步 Worker。
 
+use crate::authentication::{validate_credentials, AuthError, Credentials};
 use crate::domain::SubscriberEmail;
 use crate::email_client::EmailClient;
 use crate::routes::error_chain_fmt;
-use actix_web::http::StatusCode;
-use actix_web::{web, HttpResponse, ResponseError};
+use actix_web::http::header::{HeaderMap, HeaderValue};
+use actix_web::http::{header, StatusCode};
+use actix_web::{web, HttpRequest, HttpResponse, ResponseError};
 use anyhow::Context;
+use base64::Engine;
+use secrecy::Secret;
 use sqlx::PgPool;
 
 /// 期刊发布请求体（JSON 格式）。
@@ -28,6 +32,8 @@ pub struct Content {
 /// 期刊发布接口错误枚举。
 #[derive(thiserror::Error)]
 pub enum PublishError {
+    #[error("Authentication failed")]
+    AuthError(#[source] anyhow::Error),
     #[error(transparent)]
     UnexpectedError(#[from] anyhow::Error),
 }
@@ -39,24 +45,47 @@ impl std::fmt::Debug for PublishError {
 }
 
 impl ResponseError for PublishError {
-    fn status_code(&self) -> StatusCode {
+    fn error_response(&self) -> HttpResponse {
         match self {
-            PublishError::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            PublishError::UnexpectedError(_) => {
+                HttpResponse::new(StatusCode::INTERNAL_SERVER_ERROR)
+            }
+            PublishError::AuthError(_) => {
+                let mut response = HttpResponse::new(StatusCode::UNAUTHORIZED);
+                // 遵循 RFC 7617，返回 401 时附带 WWW-Authenticate 告知客户端期望的认证方案
+                let header_value = HeaderValue::from_str(r#"Basic realm="publish""#).unwrap();
+                response
+                    .headers_mut()
+                    .insert(header::WWW_AUTHENTICATE, header_value);
+                response
+            }
         }
     }
 }
 
-struct ConfirmedSubscriber {
-    email: SubscriberEmail,
-}
-
-/// `POST /newsletters`：向全部已确认订阅者发送新一期期刊邮件。
-#[tracing::instrument(name = "Publish a newsletter issue", skip(body, pool, email_client))]
+/// `POST /newsletters`：校验 HTTP Basic Auth 凭据后，向所有已确认订阅者群发期刊邮件。
+#[tracing::instrument(
+    name = "Publish a newsletter issue",
+    skip(body, pool, email_client, request),
+    fields(username=tracing::field::Empty, user_id=tracing::field::Empty)
+)]
 pub async fn publish_newsletter(
     body: web::Json<BodyData>,
     pool: web::Data<PgPool>,
     email_client: web::Data<EmailClient>,
+    request: HttpRequest,
 ) -> Result<HttpResponse, PublishError> {
+    let credentials = basic_authentication(request.headers()).map_err(PublishError::AuthError)?;
+    tracing::Span::current().record("username", tracing::field::display(&credentials.username));
+
+    let user_id = validate_credentials(credentials, &pool)
+        .await
+        .map_err(|e| match e {
+            AuthError::InvalidCredentials(_) => PublishError::AuthError(e.into()),
+            AuthError::UnexpectedError(_) => PublishError::UnexpectedError(e.into()),
+        })?;
+    tracing::Span::current().record("user_id", tracing::field::display(&user_id));
+
     let subscribers = get_confirmed_subscribers(&pool).await?;
     for subscriber in subscribers {
         match subscriber {
@@ -73,7 +102,6 @@ pub async fn publish_newsletter(
                         format!("Failed to send newsletter issue to {}", subscriber.email)
                     })?;
             }
-            // 单条历史脏数据不应拖垮整批群发：记录告警日志后跳过
             Err(error) => {
                 tracing::warn!(
                     error.cause_chain = ?error,
@@ -85,7 +113,43 @@ pub async fn publish_newsletter(
     Ok(HttpResponse::Ok().finish())
 }
 
-/// 查询全部 `status = 'confirmed'` 的订阅者，并逐条解析为强类型 [`SubscriberEmail`]。
+/// 从 HTTP `Authorization` 请求头解析 `Basic <base64(username:password)>` 凭据。
+fn basic_authentication(headers: &HeaderMap) -> Result<Credentials, anyhow::Error> {
+    let header_value = headers
+        .get("Authorization")
+        .context("The 'Authorization' header was missing")?
+        .to_str()
+        .context("The 'Authorization' header was not a valid UTF8 string.")?;
+    let base64encoded_segment = header_value
+        .strip_prefix("Basic ")
+        .context("The authorization scheme was not 'Basic'.")?;
+    let decoded_bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64encoded_segment)
+        .context("Failed to base64-decode 'Basic' credentials.")?;
+    let decoded_credentials = String::from_utf8(decoded_bytes)
+        .context("The decoded credential string is not valid UTF8.")?;
+
+    // 按首个冒号拆分为「用户名 : 密码」（密码本身可能包含冒号，因此限制最多拆成 2 段）
+    let mut credentials = decoded_credentials.splitn(2, ':');
+    let username = credentials
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("A username must be provided in 'Basic' auth."))?
+        .to_string();
+    let password = credentials
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("A password must be provided in 'Basic' auth."))?
+        .to_string();
+
+    Ok(Credentials {
+        username,
+        password: Secret::new(password),
+    })
+}
+
+struct ConfirmedSubscriber {
+    email: SubscriberEmail,
+}
+
 #[tracing::instrument(name = "Get confirmed subscribers", skip(pool))]
 async fn get_confirmed_subscribers(
     pool: &PgPool,
@@ -105,6 +169,5 @@ async fn get_confirmed_subscribers(
         Err(error) => Err(anyhow::anyhow!(error)),
     })
     .collect();
-
     Ok(confirmed_subscribers)
 }

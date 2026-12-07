@@ -1,7 +1,7 @@
 # Zero To Production In Rust（木犀后端组中文工程化学习路线）
 
-> **当前所在分支**：`stage-07-error-handling`（第 7 阶段 / 共 10 阶段）  
-> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-07.md](docs/stages/stage-07.md)  
+> **当前所在分支**：`stage-08-password-and-basic-auth`（第 8 阶段 / 共 10 阶段）  
+> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-08.md](docs/stages/stage-08.md)  
 > **零 Rust 基础热身清单**：👉 请先过一遍 [docs/PREREQ_RUST.md](docs/PREREQ_RUST.md)  
 > **环境安装与国内加速排坑**：👉 请阅读 [docs/SETUP_CN.md](docs/SETUP_CN.md)
 
@@ -15,7 +15,7 @@
 
 ## 10 阶段分支学习路线图
 
-所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-06-http-client-mock-and-tx..stage-07-error-handling` 无噪音对比每一阶段的新增架构与注释：
+所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-07-error-handling..stage-08-password-and-basic-auth` 无噪音对比每一阶段的新增架构与注释：
 
 | 序号 | 分支名 | 主题 | 对应后端学习内容 |
 | :---: | :--- | :--- | :--- |
@@ -25,21 +25,24 @@
 | 04 | `stage-04-telemetry-and-logging` | 结构化日志、请求追踪与敏感信息脱敏 | 分级日志（Logger）、请求日志中间件与可观测性三支柱 |
 | 05 | `stage-05-domain-and-property-testing` | 类型驱动设计（DDD 值对象）与单测/属性测试 | 封装解耦、单元测试与属性测试、DDD 值对象 |
 | 06 | `stage-06-http-client-mock-and-tx` | 外部 HTTP 客户端、Wiremock 模拟测试与数据库事务 | HTTP 客户端与超时、Mock 测试、数据库事务（ACID） |
-| **07** | **`stage-07-error-handling`** *(当前)* | **生产级错误处理体系与错误链** | **自定义错误、错误包装与错误链排查** |
-| 08 | `stage-08-password-and-basic-auth` | 密码安全（Argon2id）、阻塞隔离与 HTTP Basic Auth | 密码哈希安全、异步并发调度、无状态 Header 认证 |
+| 07 | `stage-07-error-handling` | 生产级错误处理体系与错误链 | 自定义错误、错误包装与错误链排查 |
+| **08** | **`stage-08-password-and-basic-auth`** *(当前)* | **密码安全（Argon2id）、阻塞隔离与 HTTP Basic Auth** | **密码哈希安全、异步并发调度、无状态 Header 认证** |
 | 09 | `stage-09-redis-session-and-middleware` | Redis Session、Flash 消息与鉴权中间件 | Cookie/Session 鉴权、Redis 实战、责任链中间件 |
 | 10 | `stage-10-idempotency-worker-and-cicd` (`main`) | 幂等性、事务型发件箱、并发 Worker 与完整 CI/CD 收口 | 并发任务编排、事务与幂等性、覆盖率/安全审计与工程总复盘 |
 
 ---
 
-## 本阶段快速体验（Stage 07）
+## 本阶段快速体验（Stage 08）
+
+本阶段仅依赖 PostgreSQL（暂不需要 Redis）：
 
 ```bash
-# 1. 运行全部测试（含数据库故障注入与初版群发测试）
-cargo test
+# 1. 启动 PostgreSQL 并执行新增的 5 个 users 表迁移
+docker compose up -d
+SKIP_DOCKER=true ./scripts/init_db.sh
 
-# 2. 观察故障注入测试输出的完整 Caused by 错误链 JSON 日志
-TEST_LOG=true cargo test subscribe_fails_if_there_is_a_fatal_database_error -- --nocapture
+# 2. 运行全部单元测试与集成测试（含 HTTP Basic Auth 与 Argon2id 校验）
+cargo test
 
 # 3. 离线检查格式、静态分析与 Rustdoc
 cargo fmt --all -- --check

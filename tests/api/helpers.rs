@@ -9,6 +9,8 @@ use std::sync::LazyLock;
 use uuid::Uuid;
 use wiremock::MockServer;
 use zero2prod::configuration::{get_configuration, DatabaseSettings};
+use zero2prod::email_client::EmailClient;
+use zero2prod::issue_delivery_worker::{try_execute_task, ExecutionOutcome};
 use zero2prod::startup::{get_connection_pool, Application};
 use zero2prod::telemetry::{get_subscriber, init_subscriber};
 
@@ -33,6 +35,8 @@ pub struct TestApp {
     pub test_user: TestUser,
     /// 开启了 Cookie 存储且禁用自动重定向的测试专用客户端，方便精确断言 303 与 Session 状态。
     pub api_client: reqwest::Client,
+    /// 供测试中同步驱动后台投递队列消费的邮件客户端。
+    pub email_client: EmailClient,
 }
 
 /// 从 Mock 邮件请求体中提取出的确认链接。
@@ -42,6 +46,19 @@ pub struct ConfirmationLinks {
 }
 
 impl TestApp {
+    /// 同步排空当前测试库中的 `issue_delivery_queue`，让异步队列测试具有完全确定性。
+    pub async fn dispatch_all_pending_emails(&self) {
+        loop {
+            if let ExecutionOutcome::EmptyQueue =
+                try_execute_task(&self.db_pool, &self.email_client)
+                    .await
+                    .unwrap()
+            {
+                break;
+            }
+        }
+    }
+
     /// 向 `POST /subscriptions` 发送表单请求。
     pub async fn post_subscriptions(&self, body: String) -> reqwest::Response {
         self.api_client
@@ -213,6 +230,7 @@ pub async fn spawn_app() -> TestApp {
         email_server,
         test_user: TestUser::generate(),
         api_client: client,
+        email_client: configuration.email_client.client(),
     };
     test_app.test_user.store(&test_app.db_pool).await;
     test_app

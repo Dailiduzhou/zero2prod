@@ -1,0 +1,29 @@
+# 依赖安全审计流水线：每日定时与依赖文件变更时扫描已知 CVE 安全漏洞（规则见 deny.toml）
+
+name: Security Audit
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  push:
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "deny.toml"
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "**/Cargo.lock"
+      - "deny.toml"
+
+jobs:
+  security_audit:
+    name: Cargo Deny Advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: 扫描第三方依赖安全漏洞
+        run: cargo deny check advisories

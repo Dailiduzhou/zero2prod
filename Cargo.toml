@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 09）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 10 完整版）"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -52,4 +52,5 @@ linkify = "0.10"
 quickcheck = "1.0.3"
 quickcheck_macros = "1"
 serde_json = "1"
+serde_urlencoded = "0.7.1"
 wiremock = "0.6"

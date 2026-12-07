@@ -1,4 +1,4 @@
-# Stage 09 CI 流水线：新增 Redis 7 服务容器，搭配 PostgreSQL 15 跑全量鉴权与 Session 集成测试
+# Stage 10 完整 CI 流水线：格式、静态分析、全量测试、离线 SQL 校验、Rustdoc 文档与测试覆盖率
 
 name: CI
 
@@ -17,7 +17,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # 格式检查（对应 Go 的 gofmt）
+  # 1. 格式门禁（对应 Go 的 gofmt）
   fmt:
     name: Format (rustfmt)
     runs-on: ubuntu-latest
@@ -28,7 +28,7 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
 
-  # 静态代码分析：开启 SQLX_OFFLINE=true，无需启动数据库即可完成编译期 SQL 校验
+  # 2. 静态检查门禁（离线模式，无需数据库即可校验全部目标）
   clippy:
     name: Lint (clippy)
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
 
-  # 集成测试：搭配 PostgreSQL + Redis Service Containers 跑迁移、全量测试与 sqlx 离线快照校验
+  # 3. 单元/属性/集成测试门禁 + 离线 SQL 快照一致性校验
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -77,12 +77,12 @@ jobs:
           tool: sqlx-cli@0.8.2
       - name: 执行数据库迁移
         run: SKIP_DOCKER=true ./scripts/init_db.sh
-      - name: 运行全部测试
+      - name: 运行全部单元/属性/集成测试
         run: cargo test
       - name: 校验 .sqlx/ 离线查询快照是否为最新
         run: cargo sqlx prepare --workspace --check -- --all-targets
 
-  # 文档门禁：离线模式下构建 Rustdoc 并上传 HTML 产物
+  # 4. 文档门禁：零警告构建 Rustdoc 并上传 HTML 工程文档产物
   doc:
     name: Documentation (rustdoc)
     runs-on: ubuntu-latest
@@ -98,3 +98,45 @@ jobs:
         with:
           name: rustdoc-html
           path: target/doc/
+
+  # 5. 代码覆盖率报告：通过 cargo-llvm-cov 生成可浏览的 HTML 覆盖率报告产物
+  coverage:
+    name: Code Coverage
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: newsletter
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: 安装预编译 sqlx-cli 与 cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli@0.8.2,cargo-llvm-cov
+      - name: 执行数据库迁移
+        run: SKIP_DOCKER=true ./scripts/init_db.sh
+      - name: 生成覆盖率 HTML 报告
+        run: cargo llvm-cov --all-features --workspace --html --output-dir coverage
+      - name: 上传覆盖率报告产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/

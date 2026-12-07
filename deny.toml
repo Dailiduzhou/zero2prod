@@ -1,0 +1,18 @@
+# cargo-deny 供应链安全审计配置（配合 .github/workflows/audit.yml 使用）
+# 帮助建立依赖治理意识：自动拦截至 RustSec 收录的已知安全漏洞，并对撤回版本发出提醒。
+
+[advisories]
+# 所有已知安全漏洞（vulnerability）与 unsound 问题默认严格报错；
+# 仅对当前工作区直接依赖告警未维护包，避免上游传递依赖噪音误伤教学仓库。
+unmaintained = "workspace"
+yanked = "warn"
+# 如遇到已评估无风险且暂无法升级的特定 RustSec 编号，可按如下格式显式登记原因：
+# ignore = [{ id = "RUSTSEC-YYYY-NNNN", reason = "..." }]
+ignore = [
+  # 上游 actix-http 3.x 依赖 h2 ^0.3，而修复仅存在于 h2 0.4.16+（actix-http 尚未迁移）；
+  # 该问题为低危 DoS，需攻击者可控制 HTTP/2 空 DATA 帧且上游不主动排空；待 actix-http 升级后移除。
+  { id = "RUSTSEC-2026-0258", reason = "h2 0.3.27 仅由 actix-http 3.x 引入，修复仅存在于 h2 0.4.16+，上游尚未迁移" },
+  # actix-session（含最新版本）强制启用 actix-web 的 cookie 0.16 特性，而 0.16 线无修复版本（0.16.3 未发布）；
+  # 该问题仅在 fork 子进程并在 fork 线程写入 private cookie 时触发，本服务不 fork，条件不成立。
+  { id = "RUSTSEC-2026-0594", reason = "cookie 0.16.2 由 actix-session 固定引入且无 0.16 补丁；本服务不 fork 进程，不受影响" },
+]

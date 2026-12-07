@@ -13,10 +13,30 @@ pub struct FormData {
 
 /// `POST /subscriptions` 订阅端点：解析表单并将新订阅者写入 PostgreSQL。
 ///
-/// 当表单缺少必填字段时，actix-web 的 `web::Form` 提取器会在进入本函数前自动返回 `400 Bad Request`。
+/// 通过 `#[tracing::instrument]` 为每次调用创建独立 Span，并自动关联外层 `TracingLogger` 的 `request_id`。
+// skip(form, pool) 避免把整个参数对象直接打印进日志，改为显式挑选需要记录的业务字段
+#[tracing::instrument(
+    name = "Adding a new subscriber",
+    skip(form, pool),
+    fields(
+        subscriber_email = %form.email,
+        subscriber_name = %form.name
+    )
+)]
 pub async fn subscribe(form: web::Form<FormData>, pool: web::Data<PgPool>) -> HttpResponse {
-    // `sqlx::query!` 会在编译期校验 SQL 语法、表名与参数类型（类似把 SQL 错提前到编译期）
-    match sqlx::query!(
+    match insert_subscriber(&pool, &form).await {
+        Ok(_) => HttpResponse::Ok().finish(),
+        Err(_) => HttpResponse::InternalServerError().finish(),
+    }
+}
+
+/// 执行插入订阅者 SQL，单独包裹为一个数据库子 Span 以精确观测 SQL 耗时与错误。
+#[tracing::instrument(
+    name = "Saving new subscriber details in the database",
+    skip(form, pool)
+)]
+pub async fn insert_subscriber(pool: &PgPool, form: &FormData) -> Result<(), sqlx::Error> {
+    sqlx::query!(
         r#"
         INSERT INTO subscriptions (id, email, name, subscribed_at)
         VALUES ($1, $2, $3, $4)
@@ -26,14 +46,11 @@ pub async fn subscribe(form: web::Form<FormData>, pool: web::Data<PgPool>) -> Ht
         form.name,
         time::OffsetDateTime::now_utc()
     )
-    // `web::Data` 内部通过 Arc 共享连接池，`get_ref()` 取出 `&PgPool` 供本次查询借用
-    .execute(pool.get_ref())
+    .execute(pool)
     .await
-    {
-        Ok(_) => HttpResponse::Ok().finish(),
-        Err(e) => {
-            println!("Failed to execute query: {e}");
-            HttpResponse::InternalServerError().finish()
-        }
-    }
+    .map_err(|e| {
+        tracing::error!("Failed to execute query: {:?}", e);
+        e
+    })?;
+    Ok(())
 }

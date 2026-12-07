@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 03）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 04）"
 license = "MIT OR Apache-2.0"
 
 # 拆分为 [lib] + [[bin]]：核心逻辑放库里，方便集成测试像外部调用方一样直接导入启动
@@ -30,6 +30,11 @@ sqlx = { version = "0.8", default-features = false, features = [
     "migrate",
 ] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1.19"
+tracing-actix-web = "0.7"
+tracing-bunyan-formatter = "0.3.1"
+tracing-log = "0.2.0"
+tracing-subscriber = { version = "0.3", features = ["registry", "env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 
 # 仅测试依赖，不会打进生产二进制；使用 rustls-tls 避免缺少系统 OpenSSL 头文件导致编译失败

@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 08）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 09）"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -15,13 +15,14 @@ name = "zero2prod"
 
 [dependencies]
 time = { version = "0.3", default-features = false, features = ["std"] }
+actix-session = { version = "0.10", features = ["redis-session-rustls"] }
 actix-web = "4"
+actix-web-flash-messages = { version = "0.5", features = ["cookies"] }
 anyhow = "1.0.40"
 argon2 = { version = "0.5", features = ["std"] }
-base64 = "0.22"
 config = { version = "0.14", default-features = false, features = ["yaml"] }
 rand = { version = "0.8", features = ["std_rng"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "cookies"] }
 secrecy = { version = "0.8", features = ["serde"] }
 serde = { version = "1.0.115", features = ["derive"] }
 serde-aux = "4"
@@ -41,7 +42,7 @@ tracing-bunyan-formatter = "0.3.1"
 tracing-log = "0.2.0"
 tracing-subscriber = { version = "0.3", features = ["registry", "env-filter"] }
 unicode-segmentation = "1.7.1"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 validator = "0.21"
 
 [dev-dependencies]

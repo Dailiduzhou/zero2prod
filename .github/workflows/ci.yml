@@ -1,4 +1,4 @@
-# Stage 02 CI 流水线：新增 PostgreSQL 服务容器、数据库迁移、依赖缓存与 sqlx 离线元数据校验
+# Stage 09 CI 流水线：新增 Redis 7 服务容器，搭配 PostgreSQL 15 跑全量鉴权与 Session 集成测试
 
 name: CI
 
@@ -42,7 +42,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
 
-  # 集成测试：搭配 PostgreSQL Service Container 跑迁移、全量测试与 sqlx 离线快照一致性校验
+  # 集成测试：搭配 PostgreSQL + Redis Service Containers 跑迁移、全量测试与 sqlx 离线快照校验
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -63,6 +63,10 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1

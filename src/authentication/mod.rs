@@ -1,5 +1,7 @@
-//! 身份认证与密码安全模块（Stage 08：Argon2id 凭据校验）。
+//! 认证与鉴权模块：密码安全哈希校验与匿名用户拦截中间件。
 
+mod middleware;
 mod password;
 
-pub use password::{validate_credentials, AuthError, Credentials};
+pub use middleware::{reject_anonymous_users, UserId};
+pub use password::{change_password, validate_credentials, AuthError, Credentials};

@@ -49,6 +49,16 @@ impl TestApp {
             .expect("Failed to execute request.")
     }
 
+    /// 向测试服务的 `POST /newsletters` 发送 JSON 群发请求。
+    pub async fn post_newsletters(&self, body: serde_json::Value) -> reqwest::Response {
+        reqwest::Client::new()
+            .post(format!("{}/newsletters", self.address))
+            .json(&body)
+            .send()
+            .await
+            .expect("Failed to execute request.")
+    }
+
     /// 解析 `wiremock` 捕获到的邮件 JSON，提取并补全本地随机端口后的确认链接。
     pub fn get_confirmation_links(&self, email_request: &wiremock::Request) -> ConfirmationLinks {
         let body: serde_json::Value = serde_json::from_slice(&email_request.body).unwrap();

@@ -1,6 +1,6 @@
-//! `zero2prod` 邮件订阅服务核心库（Stage 06：HTTP 客户端、Wiremock 模拟测试与数据库事务）。
+//! `zero2prod` 邮件订阅服务核心库（Stage 07：生产级错误处理体系与初版群发接口）。
 //!
-//! 详见 `docs/stages/stage-06.md`。
+//! 详见 `docs/stages/stage-07.md`。
 
 pub mod configuration;
 pub mod domain;

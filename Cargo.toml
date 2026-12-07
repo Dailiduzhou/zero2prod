@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 06）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 07）"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -16,6 +16,7 @@ name = "zero2prod"
 [dependencies]
 time = { version = "0.3", default-features = false, features = ["std"] }
 actix-web = "4"
+anyhow = "1.0.40"
 config = { version = "0.14", default-features = false, features = ["yaml"] }
 rand = { version = "0.8", features = ["std_rng"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
@@ -30,6 +31,7 @@ sqlx = { version = "0.8", default-features = false, features = [
     "time",
     "migrate",
 ] }
+thiserror = "1.0.24"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing = "0.1.19"
 tracing-actix-web = "0.7"

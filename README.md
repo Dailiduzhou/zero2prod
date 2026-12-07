@@ -1,7 +1,7 @@
 # Zero To Production In Rust（木犀后端组中文工程化学习路线）
 
-> **当前所在分支**：`stage-01-web-skeleton`（第 1 阶段 / 共 10 阶段）  
-> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-01.md](docs/stages/stage-01.md)  
+> **当前所在分支**：`stage-02-db-and-config`（第 2 阶段 / 共 10 阶段）  
+> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-02.md](docs/stages/stage-02.md)  
 > **零 Rust 基础热身清单**：👉 请先过一遍 [docs/PREREQ_RUST.md](docs/PREREQ_RUST.md)  
 > **环境安装与国内加速排坑**：👉 请阅读 [docs/SETUP_CN.md](docs/SETUP_CN.md)
 
@@ -19,8 +19,8 @@
 
 | 序号 | 分支名 | 主题 | 对应后端学习内容 |
 | :---: | :--- | :--- | :--- |
-| **01** | **`stage-01-web-skeleton`** *(当前)* | **最小 Web 服务骨架与黑盒集成测试** | HTTP 基础与 Web 服务、自动化测试与 CI 前瞻 |
-| 02 | `stage-02-db-and-config` | 配置分层、表单反序列化与编译期 SQL 校验 | 关系型数据库与 SQL、ORM / 分层架构、PostgreSQL（需先装 Docker） |
+| 01 | `stage-01-web-skeleton` | 最小 Web 服务骨架与黑盒集成测试 | HTTP 基础与 Web 服务、自动化测试与 CI 前瞻 |
+| **02** | **`stage-02-db-and-config`** *(当前)* | **配置分层、表单反序列化与编译期 SQL 校验** | **关系型数据库与 SQL、ORM / 分层架构、PostgreSQL（需先装 Docker）** |
 | 03 | `stage-03-docker-and-offline-build` | Docker 多阶段构建、离线编译与无服务器 CD | Linux 与 Docker 容器化、云原生 12 要素配置 |
 | 04 | `stage-04-telemetry-and-logging` | 结构化日志、请求追踪与敏感信息脱敏 | 分级日志（Logger）、请求日志中间件与可观测性三支柱 |
 | 05 | `stage-05-domain-and-property-testing` | 类型驱动设计（DDD 值对象）与单测/属性测试 | 封装解耦、单元测试与属性测试、DDD 值对象 |
@@ -32,24 +32,22 @@
 
 ---
 
-## 本阶段快速体验（Stage 01）
+## 本阶段快速体验（Stage 02）
 
-确保已安装 Rust 工具链（见 [docs/SETUP_CN.md](docs/SETUP_CN.md)），本阶段**无需启动 Docker、PostgreSQL 或 Redis**：
+本阶段开始接入 PostgreSQL 15，请先确保已安装 Docker 与 `sqlx-cli ~0.8`（见 [docs/SETUP_CN.md](docs/SETUP_CN.md)）：
 
 ```bash
-# 1. 运行全量黑盒集成测试
+# 1. 启动本地 PostgreSQL 15 并执行数据库迁移
+docker compose up -d
+SKIP_DOCKER=true ./scripts/init_db.sh
+
+# 2. 运行全量黑盒集成测试（每个用例自动创建隔离 UUID 数据库）
 cargo test
 
-# 2. 静态检查与格式检查（养成每次提交前自检的习惯）
+# 3. 离线模式下检查格式、Clippy 与 Rustdoc（无需连库）
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-
-# 3. 生成并在浏览器打开本项目 Rustdoc 工程文档
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
-
-# 4. 启动本地服务并手动验证健康检查端点
-cargo run
-# 另开终端执行：curl -i http://127.0.0.1:8000/health_check
+SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
+SQLX_OFFLINE=true RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
 ```
 
 ---

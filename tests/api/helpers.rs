@@ -1,25 +1,56 @@
 //! 集成测试辅助模块。
 
+use sqlx::{Connection, Executor, PgConnection, PgPool};
 use std::net::TcpListener;
+use uuid::Uuid;
+use zero2prod::configuration::{get_configuration, DatabaseSettings};
 
-/// 已启动的测试应用句柄。
+/// 已启动的测试应用句柄，同时持有独立隔离的数据库连接池以便测试直接校验落库结果。
 pub struct TestApp {
     /// 测试服务的本地根地址，形如 `http://127.0.0.1:54321`。
     pub address: String,
+    /// 指向本次测试专属临时数据库的连接池。
+    pub db_pool: PgPool,
 }
 
-/// 在操作系统分配的随机空闲端口上启动后台服务，供单个测试用例隔离调用。
+/// 在随机空闲端口与独立临时数据库上拉起后台服务，保证并发测试用例彼此零污染。
 pub async fn spawn_app() -> TestApp {
-    // 绑定端口 0 让操作系统自动分配空闲端口，避免并行测试时端口冲突
     let listener = TcpListener::bind("127.0.0.1:0").expect("Failed to bind random port");
-    // 必须在 listener 的所有权移交给 run 之前先读出实际分配的端口号
     let port = listener.local_addr().unwrap().port();
-    let server = zero2prod::startup::run(listener).expect("Failed to bind address");
+    let address = format!("http://127.0.0.1:{port}");
 
-    // 在后台启动服务（测试结束时随运行时自动回收，类似 Go 测试中的 `go srv.Serve(ln)`）
+    let mut configuration = get_configuration().expect("Failed to read configuration.");
+    // 为每个测试用例生成随机库名，实现天然的数据隔离
+    configuration.database.database_name = Uuid::new_v4().to_string();
+    let connection_pool = configure_database(&configuration.database).await;
+
+    let server =
+        zero2prod::startup::run(listener, connection_pool.clone()).expect("Failed to bind address");
     drop(tokio::spawn(server));
 
     TestApp {
-        address: format!("http://127.0.0.1:{port}"),
+        address,
+        db_pool: connection_pool,
     }
+}
+
+/// 创建本次测试专属数据库，并自动执行 `migrations/` 下的全部 SQL 迁移脚本。
+async fn configure_database(config: &DatabaseSettings) -> PgPool {
+    let mut connection = PgConnection::connect_with(&config.without_db())
+        .await
+        .expect("Failed to connect to Postgres.");
+    connection
+        .execute(format!(r#"CREATE DATABASE "{}";"#, config.database_name).as_str())
+        .await
+        .expect("Failed to create database.");
+
+    let connection_pool = PgPool::connect_with(config.with_db())
+        .await
+        .expect("Failed to connect to Postgres.");
+    sqlx::migrate!("./migrations")
+        .run(&connection_pool)
+        .await
+        .expect("Failed to migrate the database.");
+
+    connection_pool
 }

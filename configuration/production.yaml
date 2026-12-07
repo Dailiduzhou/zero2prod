@@ -1,0 +1,5 @@
+# 敏感项必须通过环境变量注入（见 .env.example）
+application:
+  host: 0.0.0.0
+database:
+  require_ssl: true

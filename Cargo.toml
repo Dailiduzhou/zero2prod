@@ -3,7 +3,7 @@ name = "zero2prod"
 version = "0.1.0"
 edition = "2021"
 authors = ["LukeMathWalker <rust@lpalmieri.com>"]
-description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 02）"
+description = "基于 Zero To Production In Rust 改造的木犀后端组 Rust 工程化学习路线（Stage 03）"
 license = "MIT OR Apache-2.0"
 
 # 拆分为 [lib] + [[bin]]：核心逻辑放库里，方便集成测试像外部调用方一样直接导入启动
@@ -18,7 +18,9 @@ name = "zero2prod"
 time = { version = "0.3", default-features = false, features = ["std"] }
 actix-web = "4"
 config = { version = "0.14", default-features = false, features = ["yaml"] }
+secrecy = { version = "0.8", features = ["serde"] }
 serde = { version = "1.0.115", features = ["derive"] }
+serde-aux = "4"
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio-rustls",
     "macros",

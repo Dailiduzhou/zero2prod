@@ -2,8 +2,10 @@
 application:
   host: 127.0.0.1
   base_url: "http://127.0.0.1"
+  hmac_secret: "super-long-and-secret-random-key-needed-to-verify-message-integrity"
 database:
   require_ssl: false
   password: "password"
 email_client:
   authorization_token: "local-dev-only-email-token"
+redis_uri: "redis://127.0.0.1:6379"

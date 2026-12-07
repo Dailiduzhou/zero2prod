@@ -14,6 +14,8 @@ pub struct Settings {
     pub database: DatabaseSettings,
     pub application: ApplicationSettings,
     pub email_client: EmailClientSettings,
+    /// Redis 连接地址（用于存储服务端 Session）。
+    pub redis_uri: Secret<String>,
 }
 
 /// HTTP 服务监听与外部访问地址配置。
@@ -24,6 +26,8 @@ pub struct ApplicationSettings {
     pub host: String,
     /// 生成确认邮件链接时使用的站点根 URL。
     pub base_url: String,
+    /// 用于对 Session Cookie 与 Flash Message 进行 HMAC 签名的密钥。
+    pub hmac_secret: Secret<String>,
 }
 
 /// PostgreSQL 数据库连接配置。

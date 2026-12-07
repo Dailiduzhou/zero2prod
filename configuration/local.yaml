@@ -1,0 +1,5 @@
+# 仅本地开发使用；生产必须通过环境变量注入
+application:
+  host: 127.0.0.1
+database:
+  password: "password"

@@ -13,3 +13,8 @@ tags
 # 内部参考资料与本地改造计划（不纳入对外学习分支）
 社团学习计划/
 PLAN.md
+
+# 本地环境变量（模板见 .env.example）
+.env
+.env.*
+!.env.example

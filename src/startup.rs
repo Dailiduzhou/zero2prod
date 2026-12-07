@@ -1,19 +1,25 @@
 //! HTTP 服务装配与启动模块。
 
-use crate::routes::health_check;
+use crate::routes::{health_check, subscribe};
 use actix_web::dev::Server;
 use actix_web::{web, App, HttpServer};
+use sqlx::PgPool;
 use std::net::TcpListener;
 
-/// 使用外部传入的 [`TcpListener`] 构建并返回 HTTP [`Server`] 句柄（不阻塞当前调用方）。
-///
-/// 通过注入监听器，使生产入口（固定端口）与集成测试（随机端口）共用同一套服务装配逻辑。
-pub fn run(listener: TcpListener) -> Result<Server, std::io::Error> {
-    // actix-web 会为每个工作线程调用一次该闭包，构建各自独立的 App 实例
-    let server = HttpServer::new(|| App::new().route("/health_check", web::get().to(health_check)))
-        // `?` 用于错误传播：失败时直接提前返回 Err（类似 Go 的 `if err != nil`）
-        .listen(listener)?
-        .run();
+/// 使用外部传入的 [`TcpListener`] 与数据库连接池 [`PgPool`] 构建 HTTP [`Server`] 句柄。
+pub fn run(listener: TcpListener, db_pool: PgPool) -> Result<Server, std::io::Error> {
+    // 使用 `web::Data`（内部封装 Arc）把连接池变为可廉价克隆的共享句柄，供多个工作线程安全共用
+    let db_pool = web::Data::new(db_pool);
+
+    // `move` 让闭包获取外部 `db_pool` 的所有权，随后每个工作线程各自克隆一份句柄注入 App
+    let server = HttpServer::new(move || {
+        App::new()
+            .route("/health_check", web::get().to(health_check))
+            .route("/subscriptions", web::post().to(subscribe))
+            .app_data(db_pool.clone())
+    })
+    .listen(listener)?
+    .run();
 
     Ok(server)
 }

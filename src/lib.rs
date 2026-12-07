@@ -1,7 +1,7 @@
-//! `zero2prod` 邮件订阅服务核心库（Stage 01：最小 Web 骨架）。
+//! `zero2prod` 邮件订阅服务核心库（Stage 02：配置分层、表单解析与编译期 SQL 校验）。
 //!
-//! 将核心装配逻辑作为库暴露，供 `src/main.rs` 启动和 `tests/` 黑盒集成测试复用。
-//! 详见 `docs/stages/stage-01.md`。
+//! 详见 `docs/stages/stage-02.md`。
 
+pub mod configuration;
 pub mod routes;
 pub mod startup;

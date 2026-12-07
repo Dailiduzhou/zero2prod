@@ -91,11 +91,29 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
 
 ---
 
-## 6. 后续阶段预告（Stage 02 起才会用到）
+## 6. 数据库与 `sqlx-cli` 配置（Stage 02 起需要）
 
-Stage 01 **无需** Docker、PostgreSQL 或 Redis。从 **Stage 02** 起将会引入 PostgreSQL 与 `sqlx-cli`（统一使用 `~0.8` 版本，而非原版旧 README 中的 `~0.7`）：
+从 **Stage 02** 起项目接入 PostgreSQL 15，请安装 Docker（或 Docker Desktop / OrbStack）与 `sqlx-cli`（统一使用 `~0.8` 版本，而非原版旧 README 中的 `~0.7`）：
 
 ```bash
-# Stage 02 时再安装即可，当前阶段无需执行
 cargo install --version="~0.8" sqlx-cli --no-default-features --features rustls,postgres
 ```
+
+一键启动、重置或清理本地数据库容器：
+
+```bash
+# 方式 A（推荐）：使用 docker compose 启动容器，再跳过 Docker 步骤执行迁移
+docker compose up -d
+SKIP_DOCKER=true ./scripts/init_db.sh
+
+# 方式 B：直接运行脚本初始化（自动拉起或复用容器并执行迁移）
+./scripts/init_db.sh
+
+# 彻底清理数据库容器及其匿名数据卷（别名：down / rm）
+./scripts/init_db.sh clean
+
+# 一键清空旧容器并重新初始化（切回早期分支或清空测试临时库时很好用）
+./scripts/init_db.sh reset
+```
+
+> **提示**：如修改了 `sqlx::query!` 内的 SQL 语句，在提交前请运行 `cargo sqlx prepare --workspace -- --all-targets` 更新 `.sqlx/` 离线查询快照，确保离线 `clippy` 与 Docker 构建正常通过。

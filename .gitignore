@@ -1,0 +1,15 @@
+# Rust 编译产物目录（体积较大，切勿提交到仓库）
+/target
+
+# 本地可选链接器配置文件（见 .cargo/config.toml.example）
+.cargo/config.toml
+
+# 常见编辑器与本地索引文件
+.idea
+.vscode
+.DS_Store
+tags
+
+# 内部参考资料与本地改造计划（不纳入对外学习分支）
+社团学习计划/
+PLAN.md

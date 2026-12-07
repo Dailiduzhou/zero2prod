@@ -1,7 +1,7 @@
 # Zero To Production In Rust（木犀后端组中文工程化学习路线）
 
-> **当前所在分支**：`stage-02-db-and-config`（第 2 阶段 / 共 10 阶段）  
-> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-02.md](docs/stages/stage-02.md)  
+> **当前所在分支**：`stage-03-docker-and-offline-build`（第 3 阶段 / 共 10 阶段）  
+> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-03.md](docs/stages/stage-03.md)  
 > **零 Rust 基础热身清单**：👉 请先过一遍 [docs/PREREQ_RUST.md](docs/PREREQ_RUST.md)  
 > **环境安装与国内加速排坑**：👉 请阅读 [docs/SETUP_CN.md](docs/SETUP_CN.md)
 
@@ -15,13 +15,13 @@
 
 ## 10 阶段分支学习路线图
 
-所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-01-web-skeleton..stage-02-db-and-config` 无噪音对比每一阶段的新增架构与注释：
+所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-02-db-and-config..stage-03-docker-and-offline-build` 无噪音对比每一阶段的新增架构与注释：
 
 | 序号 | 分支名 | 主题 | 对应后端学习内容 |
 | :---: | :--- | :--- | :--- |
 | 01 | `stage-01-web-skeleton` | 最小 Web 服务骨架与黑盒集成测试 | HTTP 基础与 Web 服务、自动化测试与 CI 前瞻 |
-| **02** | **`stage-02-db-and-config`** *(当前)* | **配置分层、表单反序列化与编译期 SQL 校验** | **关系型数据库与 SQL、ORM / 分层架构、PostgreSQL（需先装 Docker）** |
-| 03 | `stage-03-docker-and-offline-build` | Docker 多阶段构建、离线编译与无服务器 CD | Linux 与 Docker 容器化、云原生 12 要素配置 |
+| 02 | `stage-02-db-and-config` | 配置分层、表单反序列化与编译期 SQL 校验 | 关系型数据库与 SQL、ORM / 分层架构、PostgreSQL（需先装 Docker） |
+| **03** | **`stage-03-docker-and-offline-build`** *(当前)* | **Docker 多阶段构建、离线编译与无服务器 CD** | **Linux 与 Docker 容器化、云原生 12 要素配置** |
 | 04 | `stage-04-telemetry-and-logging` | 结构化日志、请求追踪与敏感信息脱敏 | 分级日志（Logger）、请求日志中间件与可观测性三支柱 |
 | 05 | `stage-05-domain-and-property-testing` | 类型驱动设计（DDD 值对象）与单测/属性测试 | 封装解耦、单元测试与属性测试、DDD 值对象 |
 | 06 | `stage-06-http-client-mock-and-tx` | 外部 HTTP 客户端、Wiremock 模拟测试与数据库事务 | HTTP 客户端与超时、Mock 测试、数据库事务（ACID） |
@@ -32,22 +32,21 @@
 
 ---
 
-## 本阶段快速体验（Stage 02）
-
-本阶段开始接入 PostgreSQL 15，请先确保已安装 Docker 与 `sqlx-cli ~0.8`（见 [docs/SETUP_CN.md](docs/SETUP_CN.md)）：
+## 本阶段快速体验（Stage 03）
 
 ```bash
-# 1. 启动本地 PostgreSQL 15 并执行数据库迁移
+# 1. 运行全部单元测试与集成测试（需本地 PostgreSQL 已启动）
 docker compose up -d
 SKIP_DOCKER=true ./scripts/init_db.sh
-
-# 2. 运行全量黑盒集成测试（每个用例自动创建隔离 UUID 数据库）
 cargo test
 
-# 3. 离线模式下检查格式、Clippy 与 Rustdoc（无需连库）
+# 2. 离线检查格式、静态分析与 Rustdoc
 cargo fmt --all -- --check
 SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
 SQLX_OFFLINE=true RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --open
+
+# 3. （可选）本地验证多阶段生产镜像构建
+docker build -t zero2prod:local .
 ```
 
 ---

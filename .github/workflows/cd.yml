@@ -1,0 +1,142 @@
+# Stage 03 无服务器 CD 流水线：
+# - 每次 Push / PR：构建多阶段生产镜像，并在 Runner 内执行「独立迁移 + 容器化冒烟测试」
+# - 仅在打 `v*` Tag 时：自动推送镜像至 GitHub Container Registry (ghcr.io)
+
+name: CD
+
+on:
+  push:
+    branches:
+      - main
+      - "stage-*"
+    tags:
+      - "v*"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
+      - "stage-*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # 1. 构建镜像并执行无服务器容器冒烟测试（含独立发布前数据库迁移）
+  build-and-smoke-test:
+    name: Docker Build & Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 启用 Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 构建生产镜像并加载到本地 Docker 供冒烟验证
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: zero2prod:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 安装预编译 sqlx-cli（用于发布前独立执行数据库迁移）
+        uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli@0.8.2
+
+      - name: 容器化冒烟测试（先执行独立迁移，再启动生产镜像验证 /health_check）
+        run: |
+          docker network create smoke-net
+          docker run -d --name smoke-pg --network smoke-net \
+            -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=password \
+            -e POSTGRES_DB=newsletter \
+            postgres:15
+
+          # 必须通过 TCP(-h 127.0.0.1) 探测：官方 postgres 镜像在 initdb 阶段会先启动一个
+          # 仅监听 Unix Socket 的临时实例，用默认 socket 探测会被提前误判为就绪，导致后续迁移连不上真实实例
+          for i in $(seq 1 30); do
+            if [[ "$(docker inspect -f '{{.State.Running}}' smoke-pg 2>/dev/null)" != "true" ]]; then
+              echo "Postgres container exited before becoming ready:"
+              docker logs smoke-pg
+              exit 1
+            fi
+            if docker exec smoke-pg pg_isready -h 127.0.0.1 -U postgres -d newsletter; then
+              break
+            fi
+            sleep 1
+          done
+
+          if ! docker exec smoke-pg pg_isready -h 127.0.0.1 -U postgres -d newsletter; then
+            echo "Postgres did not become ready in time:"
+            docker logs smoke-pg
+            exit 1
+          fi
+
+          # 生产最佳实践：在拉起新版本应用容器前，作为独立步骤完成数据库迁移
+          SKIP_DOCKER=true ./scripts/init_db.sh
+
+          docker run -d --name smoke-app --network smoke-net \
+            -p 127.0.0.1:8000:8000 \
+            -e APP_ENVIRONMENT=production \
+            -e APP_DATABASE__HOST=smoke-pg \
+            -e APP_DATABASE__REQUIRE_SSL=false \
+            zero2prod:smoke
+
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/health_check; then
+              echo "Smoke test passed!"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "Smoke test failed! App logs:"
+          docker logs smoke-app
+          exit 1
+
+      - name: 清理冒烟测试容器与网络
+        if: always()
+        run: |
+          docker rm -f smoke-app smoke-pg || true
+          docker network rm smoke-net || true
+
+  # 2. 仅在打 v* Tag 时发布镜像到 GHCR（使用仓库内置 GITHUB_TOKEN，无需额外配置密钥）
+  publish-ghcr:
+    name: Publish Image to GHCR
+    needs: build-and-smoke-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 启用 Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 生成镜像 Tag 元数据
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: 推送镜像至 GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

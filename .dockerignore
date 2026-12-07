@@ -1,0 +1,10 @@
+# 构建镜像时跳过本地编译产物、测试与文档，减小构建上下文体积并避免误伤缓存
+/target
+.git
+.github
+docs
+tests
+scripts
+README.md
+docker-compose.yml
+.env

@@ -1,11 +1,11 @@
-//! `GET /admin/newsletters` 期刊发布表单页。
+//! `GET /admin/newsletters` 期刊发布表单页（自动注入随机 `idempotency_key`）。
 
 use actix_web::http::header::ContentType;
 use actix_web::HttpResponse;
 use actix_web_flash_messages::IncomingFlashMessages;
 use std::fmt::Write;
 
-/// 渲染受鉴权保护的期刊发布表单。
+/// 渲染受鉴权保护的期刊发布表单，并在隐藏字段中注入唯一幂等键。
 pub async fn publish_newsletter_form(
     flash_messages: IncomingFlashMessages,
 ) -> Result<HttpResponse, actix_web::Error> {
@@ -13,6 +13,7 @@ pub async fn publish_newsletter_form(
     for m in flash_messages.iter() {
         writeln!(msg_html, "<p><i>{}</i></p>", m.content()).unwrap();
     }
+    let idempotency_key = uuid::Uuid::new_v4();
     Ok(HttpResponse::Ok()
         .content_type(ContentType::html())
         .body(format!(
@@ -51,6 +52,7 @@ pub async fn publish_newsletter_form(
             ></textarea>
         </label>
         <br>
+        <input hidden type="text" name="idempotency_key" value="{idempotency_key}">
         <button type="submit">Publish</button>
     </form>
     <p><a href="/admin/dashboard">&lt;- Back</a></p>

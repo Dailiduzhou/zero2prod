@@ -1,5 +1,5 @@
-# Stage 09 无服务器 CD 流水线：
-# - 每次 Push / PR：构建多阶段生产镜像，先跑独立迁移，再搭配 Postgres + Redis 冒烟验证 /health_check 与 /login
+# Stage 10 无服务器 CD 流水线：
+# - 每次 Push / PR：构建多阶段生产镜像，先执行独立发布前迁移，再启动全量服务验证 /health_check 与 /login
 # - 仅在打 `v*` Tag 时：自动推送镜像至 GitHub Container Registry (ghcr.io)
 
 name: CD
@@ -41,12 +41,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: 安装预编译 sqlx-cli（用于发布前独立执行数据库迁移）
+      - name: 安装预编译 sqlx-cli（用于发布前独立执行全部 13 个数据库迁移）
         uses: taiki-e/install-action@v2
         with:
           tool: sqlx-cli@0.8.2
 
-      - name: 容器化冒烟测试（先执行独立迁移，再验证 /health_check 与 /login）
+      - name: 容器化冒烟测试（先执行独立迁移，确保后台 Worker 与 API 均健康启动）
         run: |
           docker network create smoke-net
           docker run -d --name smoke-pg --network smoke-net \
@@ -79,6 +79,7 @@ jobs:
             exit 1
           fi
 
+          # 在拉起含后台 Worker 的应用容器前先完成全部表结构迁移，避免 Worker 轮询缺表报错
           SKIP_DOCKER=true ./scripts/init_db.sh
 
           docker run -d --name smoke-app --network smoke-net \

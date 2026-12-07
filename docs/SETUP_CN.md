@@ -6,7 +6,7 @@
 
 ## 1. 安装 Rust 工具链（`rustup`）
 
-> **Windows 同学强烈建议**：结合社团的 Linux 环境配置内容，优先在 **WSL2 (Ubuntu)** 内安装和开发 Rust，可以避免大量 Windows 路径、Shell 脚本和底层依赖坑。
+> **Windows 同学强烈建议**：结合 Linux 环境配置内容，优先在 **WSL2 (Ubuntu)** 内安装和开发 Rust，可以避免大量 Windows 路径、Shell 脚本和底层依赖坑。
 
 ### 方式 A：官方安装（需稳定网络环境）
 
@@ -61,9 +61,9 @@ git-fetch-with-cli = true
 ## 4. 可选优化：配置更快的链接器（`lld`）
 
 > **为什么仓库默认不自带 `.cargo/config.toml`？**  
-> 原版 `zero2prod` 在仓库中硬编码了 `lld` 链接器，导致未预装 `llvm/lld` 的新同学克隆后直接编译报错；另外原版 README 中提到的 macOS `zld` 早已停止维护。本仓库将其改为可选模板 `.cargo/config.toml.example`，保证默认开箱即编。
+> 原版 `zero2prod` 在仓库中硬编码了 `lld` 链接器，导致未预装 `llvm/lld` 的新同学克隆后直接编译报错；另外原版 README 中提到的 macOS `zld` 早已停止维护。本仓库将其改为可选模板 `.cargo/config.toml.example`（`.gitignore` 已忽略 `.cargo/config.toml`），保证默认开箱即编。
 
-当你进入中后期阶段、觉得链接耗时变长时，可以按平台安装 `lld` 后复制 `.cargo/config.toml.example` 为 `.cargo/config.toml`（注意：不要将其提交到 Git）：
+当你进入中后期阶段、觉得链接耗时变长时，可以按平台安装 `lld` 后复制 `.cargo/config.toml.example` 为 `.cargo/config.toml`：
 
 - **macOS (Apple Silicon / Intel)**：`brew install llvm`
 - **Ubuntu / WSL2**：`sudo apt-get update && sudo apt-get install -y clang lld`
@@ -117,3 +117,20 @@ SKIP_DOCKER=true ./scripts/init_db.sh
 ```
 
 > **提示**：如修改了 `sqlx::query!` 内的 SQL 语句，在提交前请运行 `cargo sqlx prepare --workspace -- --all-targets` 更新 `.sqlx/` 离线查询快照，确保离线 `clippy` 与 Docker 构建正常通过。
+
+---
+
+## 7. 进阶工程工具（Stage 09 / Stage 10）
+
+- **Redis 7（Stage 09 起）**：直接运行 `docker compose up -d` 会同时拉起 PostgreSQL 15 与 Redis 7，无需额外配置（也可用 `./scripts/init_redis.sh` 单独拉起）。
+- **测试覆盖率报告（Stage 10 可选）**：
+  ```bash
+  rustup component add llvm-tools-preview
+  cargo install cargo-llvm-cov
+  cargo llvm-cov --all-features --workspace --html --open
+  ```
+- **依赖漏洞审计（Stage 10 可选，规则见根目录 `deny.toml`）**：
+  ```bash
+  cargo install cargo-deny
+  cargo deny check advisories
+  ```

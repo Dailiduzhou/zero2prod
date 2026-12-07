@@ -1,7 +1,7 @@
 # Zero To Production In Rust（木犀后端组中文工程化学习路线）
 
-> **当前所在分支**：`stage-05-domain-and-property-testing`（第 5 阶段 / 共 10 阶段）  
-> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-05.md](docs/stages/stage-05.md)  
+> **当前所在分支**：`stage-06-http-client-mock-and-tx`（第 6 阶段 / 共 10 阶段）  
+> **本阶段说明文档**：👉 请直接阅读 [docs/stages/stage-06.md](docs/stages/stage-06.md)  
 > **零 Rust 基础热身清单**：👉 请先过一遍 [docs/PREREQ_RUST.md](docs/PREREQ_RUST.md)  
 > **环境安装与国内加速排坑**：👉 请阅读 [docs/SETUP_CN.md](docs/SETUP_CN.md)
 
@@ -15,7 +15,7 @@
 
 ## 10 阶段分支学习路线图
 
-所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-04-telemetry-and-logging..stage-05-domain-and-property-testing` 无噪音对比每一阶段的新增架构与注释：
+所有阶段分支统一基于现代 Rust 依赖栈（Edition 2021、`actix-web 4`、`tokio 1`、`sqlx 0.8`）以**线性历史**串联，切换任意阶段后均可直接 `cargo test` 全绿，并可用 `git diff stage-05-domain-and-property-testing..stage-06-http-client-mock-and-tx` 无噪音对比每一阶段的新增架构与注释：
 
 | 序号 | 分支名 | 主题 | 对应后端学习内容 |
 | :---: | :--- | :--- | :--- |
@@ -23,8 +23,8 @@
 | 02 | `stage-02-db-and-config` | 配置分层、表单反序列化与编译期 SQL 校验 | 关系型数据库与 SQL、ORM / 分层架构、PostgreSQL（需先装 Docker） |
 | 03 | `stage-03-docker-and-offline-build` | Docker 多阶段构建、离线编译与无服务器 CD | Linux 与 Docker 容器化、云原生 12 要素配置 |
 | 04 | `stage-04-telemetry-and-logging` | 结构化日志、请求追踪与敏感信息脱敏 | 分级日志（Logger）、请求日志中间件与可观测性三支柱 |
-| **05** | **`stage-05-domain-and-property-testing`** *(当前)* | **类型驱动设计（DDD 值对象）与单测/属性测试** | **封装解耦、单元测试与属性测试、DDD 值对象** |
-| 06 | `stage-06-http-client-mock-and-tx` | 外部 HTTP 客户端、Wiremock 模拟测试与数据库事务 | HTTP 客户端与超时、Mock 测试、数据库事务（ACID） |
+| 05 | `stage-05-domain-and-property-testing` | 类型驱动设计（DDD 值对象）与单测/属性测试 | 封装解耦、单元测试与属性测试、DDD 值对象 |
+| **06** | **`stage-06-http-client-mock-and-tx`** *(当前)* | **外部 HTTP 客户端、Wiremock 模拟测试与数据库事务** | **HTTP 客户端与超时、Mock 测试、数据库事务（ACID）** |
 | 07 | `stage-07-error-handling` | 生产级错误处理体系与错误链 | 自定义错误、错误包装与错误链排查 |
 | 08 | `stage-08-password-and-basic-auth` | 密码安全（Argon2id）、阻塞隔离与 HTTP Basic Auth | 密码哈希安全、异步并发调度、无状态 Header 认证 |
 | 09 | `stage-09-redis-session-and-middleware` | Redis Session、Flash 消息与鉴权中间件 | Cookie/Session 鉴权、Redis 实战、责任链中间件 |
@@ -32,14 +32,15 @@
 
 ---
 
-## 本阶段快速体验（Stage 05）
+## 本阶段快速体验（Stage 06）
 
 ```bash
-# 1. 运行全部单元测试（含 quickcheck 属性测试）与黑盒集成测试
-cargo test
+# 1. 执行本阶段新增的 3 个数据库迁移
+docker compose up -d
+SKIP_DOCKER=true ./scripts/init_db.sh
 
-# 2. 仅运行领域层毫秒级单元测试（无需启动数据库）
-cargo test --lib domain
+# 2. 运行全部单元测试（含 wiremock）与端到端集成测试
+cargo test
 
 # 3. 离线检查格式、静态分析与 Rustdoc
 cargo fmt --all -- --check

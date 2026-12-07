@@ -1,8 +1,9 @@
 //! 应用分层配置读取模块。
 //!
-//! 按「`base.yaml` -> `{environment}.yaml` -> `APP_*` 环境变量」的优先级合并配置，
-//! 遵循云原生 12-Factor 原则：容器镜像本身不含环境敏感信息，运行时通过环境变量注入覆盖。
+//! 按「`base.yaml` -> `{environment}.yaml` -> `APP_*` 环境变量」的优先级合并配置。
 
+use crate::domain::SubscriberEmail;
+use crate::email_client::EmailClient;
 use secrecy::{ExposeSecret, Secret};
 use serde_aux::field_attributes::deserialize_number_from_string;
 use sqlx::postgres::{PgConnectOptions, PgSslMode};
@@ -12,22 +13,23 @@ use sqlx::postgres::{PgConnectOptions, PgSslMode};
 pub struct Settings {
     pub database: DatabaseSettings,
     pub application: ApplicationSettings,
+    pub email_client: EmailClientSettings,
 }
 
-/// HTTP 服务监听配置。
+/// HTTP 服务监听与外部访问地址配置。
 #[derive(serde::Deserialize, Clone)]
 pub struct ApplicationSettings {
-    // 环境变量读出来都是字符串，通过 serde-aux 兼容数字与字符串两种形式
     #[serde(deserialize_with = "deserialize_number_from_string")]
     pub port: u16,
     pub host: String,
+    /// 生成确认邮件链接时使用的站点根 URL。
+    pub base_url: String,
 }
 
 /// PostgreSQL 数据库连接配置。
 #[derive(serde::Deserialize, Clone)]
 pub struct DatabaseSettings {
     pub username: String,
-    // 使用 Secret 包装密码，避免 Debug 打印时意外把明文密码打到日志里
     pub password: Secret<String>,
     #[serde(deserialize_with = "deserialize_number_from_string")]
     pub port: u16,
@@ -37,7 +39,7 @@ pub struct DatabaseSettings {
 }
 
 impl DatabaseSettings {
-    /// 构造不指定具体库名的连接参数（用于集成测试中连接实例并动态创建隔离库）。
+    /// 构造不指定具体库名的连接参数（用于集成测试动态创建隔离库）。
     pub fn without_db(&self) -> PgConnectOptions {
         let ssl_mode = if self.require_ssl {
             PgSslMode::Require
@@ -58,15 +60,45 @@ impl DatabaseSettings {
     }
 }
 
+/// 外部邮件服务（Postmark 兼容 HTTP API）配置。
+#[derive(serde::Deserialize, Clone)]
+pub struct EmailClientSettings {
+    pub base_url: String,
+    pub sender_email: String,
+    pub authorization_token: Secret<String>,
+    #[serde(deserialize_with = "deserialize_number_from_string")]
+    pub timeout_milliseconds: u64,
+}
+
+impl EmailClientSettings {
+    /// 基于当前配置构造带超时设置的 [`EmailClient`]。
+    pub fn client(self) -> EmailClient {
+        let sender_email = self.sender().expect("Invalid sender email address.");
+        let timeout = self.timeout();
+        EmailClient::new(
+            self.base_url,
+            sender_email,
+            self.authorization_token,
+            timeout,
+        )
+    }
+
+    /// 将配置的发件人地址解析为强类型 [`SubscriberEmail`]。
+    pub fn sender(&self) -> Result<SubscriberEmail, String> {
+        SubscriberEmail::parse(self.sender_email.clone())
+    }
+
+    /// 返回请求超时时长。
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.timeout_milliseconds)
+    }
+}
+
 /// 读取分层配置文件与 `APP_*` 环境变量，并反序列化为 [`Settings`]。
-///
-/// 环境变量使用 `APP_` 前缀和 `__` 层级分隔符，例如 `APP_APPLICATION__PORT=5001`
-/// 会覆盖 `application.port`。
 pub fn get_configuration() -> Result<Settings, config::ConfigError> {
     let base_path = std::env::current_dir().expect("Failed to determine the current directory");
     let configuration_directory = base_path.join("configuration");
 
-    // 默认按 local 环境启动；容器生产环境通过 APP_ENVIRONMENT=production 切换
     let environment: Environment = std::env::var("APP_ENVIRONMENT")
         .unwrap_or_else(|_| "local".into())
         .try_into()

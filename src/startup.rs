@@ -1,10 +1,8 @@
 //! HTTP 服务装配与启动模块。
-//!
-//! 封装 [`Application`] 统一管理生产入口与集成测试的启动流程，消除两处重复的装配代码。
 
 use crate::configuration::{DatabaseSettings, Settings};
 use crate::email_client::EmailClient;
-use crate::routes::{confirm, health_check, subscribe};
+use crate::routes::{confirm, health_check, publish_newsletter, subscribe};
 use actix_web::dev::Server;
 use actix_web::web::Data;
 use actix_web::{web, App, HttpServer};
@@ -41,7 +39,7 @@ impl Application {
         Ok(Self { port, server })
     }
 
-    /// 返回操作系统实际分配的监听端口（测试中传入端口 `0` 时尤为有用）。
+    /// 返回操作系统实际分配的监听端口。
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -76,6 +74,7 @@ fn run(
             .route("/health_check", web::get().to(health_check))
             .route("/subscriptions", web::post().to(subscribe))
             .route("/subscriptions/confirm", web::get().to(confirm))
+            .route("/newsletters", web::post().to(publish_newsletter))
             .app_data(db_pool.clone())
             .app_data(email_client.clone())
             .app_data(base_url.clone())

@@ -1,9 +1,11 @@
-//! 邮件订阅端点实现：在单个数据库事务内写入待确认记录与 Token，并发送确认邮件。
+//! 邮件订阅端点与通用错误链格式化实现。
 
 use crate::domain::{NewSubscriber, SubscriberEmail, SubscriberName};
 use crate::email_client::EmailClient;
 use crate::startup::ApplicationBaseUrl;
-use actix_web::{web, HttpResponse};
+use actix_web::http::StatusCode;
+use actix_web::{web, HttpResponse, ResponseError};
+use anyhow::Context;
 use rand::distributions::Alphanumeric;
 use rand::{thread_rng, Rng};
 use sqlx::{Executor, PgPool, Postgres, Transaction};
@@ -26,7 +28,36 @@ impl TryFrom<FormData> for NewSubscriber {
     }
 }
 
-/// `POST /subscriptions` 订阅端点：校验输入、事务写入记录与确认 Token，并发送确认邮件。
+/// 订阅接口的业务与系统错误枚举。
+///
+/// 清晰区分「调用方输入错误（400）」与「内部不可预期错误（500）」，
+/// 避免把数据库内部细节直接暴露给外部客户端。
+#[derive(thiserror::Error)]
+pub enum SubscribeError {
+    #[error("{0}")]
+    ValidationError(String),
+    // transparent 直接透传底层 anyhow 错误消息，同时保留完整 cause 链供日志排查
+    #[error(transparent)]
+    UnexpectedError(#[from] anyhow::Error),
+}
+
+// 用 error_chain_fmt 覆盖 Debug，让 TracingLogger 记录完整的 `Caused by` 根因链
+impl std::fmt::Debug for SubscribeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        error_chain_fmt(self, f)
+    }
+}
+
+impl ResponseError for SubscribeError {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            SubscribeError::ValidationError(_) => StatusCode::BAD_REQUEST,
+            SubscribeError::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+/// `POST /subscriptions` 订阅端点：校验输入、事务写入记录与 Token，并发送确认邮件。
 #[tracing::instrument(
     name = "Adding a new subscriber",
     skip(form, pool, email_client, base_url),
@@ -40,44 +71,34 @@ pub async fn subscribe(
     pool: web::Data<PgPool>,
     email_client: web::Data<EmailClient>,
     base_url: web::Data<ApplicationBaseUrl>,
-) -> HttpResponse {
-    let Ok(new_subscriber) = form.0.try_into() else {
-        return HttpResponse::BadRequest().finish();
-    };
-
-    // 开启数据库事务：若后续任意一步提前返回而未 commit，Drop 会自动触发回滚（RAII）
-    let Ok(mut transaction) = pool.begin().await else {
-        return HttpResponse::InternalServerError().finish();
-    };
-    let Ok(subscriber_id) = insert_subscriber(&mut transaction, &new_subscriber).await else {
-        return HttpResponse::InternalServerError().finish();
-    };
-    let subscription_token = generate_subscription_token();
-    if store_token(&mut transaction, subscriber_id, &subscription_token)
+) -> Result<HttpResponse, SubscribeError> {
+    let new_subscriber = form.0.try_into().map_err(SubscribeError::ValidationError)?;
+    let mut transaction = pool
+        .begin()
         .await
-        .is_err()
-    {
-        return HttpResponse::InternalServerError().finish();
-    }
-    if transaction.commit().await.is_err() {
-        return HttpResponse::InternalServerError().finish();
-    }
-    if send_confirmation_email(
+        .context("Failed to acquire a Postgres connection from the pool")?;
+    let subscriber_id = insert_subscriber(&mut transaction, &new_subscriber)
+        .await
+        .context("Failed to insert new subscriber in the database.")?;
+    let subscription_token = generate_subscription_token();
+    store_token(&mut transaction, subscriber_id, &subscription_token)
+        .await
+        .context("Failed to store the confirmation token for a new subscriber.")?;
+    transaction
+        .commit()
+        .await
+        .context("Failed to commit SQL transaction to store a new subscriber.")?;
+    send_confirmation_email(
         &email_client,
         new_subscriber,
         &base_url.0,
         &subscription_token,
     )
     .await
-    .is_err()
-    {
-        return HttpResponse::InternalServerError().finish();
-    }
-
-    HttpResponse::Ok().finish()
+    .context("Failed to send a confirmation email.")?;
+    Ok(HttpResponse::Ok().finish())
 }
 
-/// 生成 25 位大小写字母与数字组成的随机订阅确认 Token。
 fn generate_subscription_token() -> String {
     let mut rng = thread_rng();
     std::iter::repeat_with(|| rng.sample(Alphanumeric))
@@ -86,7 +107,7 @@ fn generate_subscription_token() -> String {
         .collect()
 }
 
-/// 组装包含确认链接的 HTML / 纯文本邮件并调用 [`EmailClient`] 发送。
+/// 组装包含确认链接的邮件并调用 [`EmailClient`] 发送。
 #[tracing::instrument(
     name = "Send a confirmation email to a new subscriber",
     skip(email_client, new_subscriber, base_url, subscription_token)
@@ -110,7 +131,7 @@ pub async fn send_confirmation_email(
         .await
 }
 
-/// 在事务内写入待确认（`pending_confirmation`）订阅记录，返回生成的 `subscriber_id`。
+/// 在事务内写入待确认订阅记录，返回生成的 `subscriber_id`。
 #[tracing::instrument(
     name = "Saving new subscriber details in the database",
     skip(new_subscriber, transaction)
@@ -134,7 +155,7 @@ pub async fn insert_subscriber(
     Ok(subscriber_id)
 }
 
-/// 在同一事务内保存订阅确认 Token，保证订阅记录与 Token 要么一起成功、要么一起回滚。
+/// 在同一事务内保存订阅确认 Token。
 #[tracing::instrument(
     name = "Store subscription token in the database",
     skip(subscription_token, transaction)
@@ -143,7 +164,7 @@ pub async fn store_token(
     transaction: &mut Transaction<'_, Postgres>,
     subscriber_id: Uuid,
     subscription_token: &str,
-) -> Result<(), sqlx::Error> {
+) -> Result<(), StoreTokenError> {
     let query = sqlx::query!(
         r#"
     INSERT INTO subscription_tokens (subscription_token, subscriber_id)
@@ -152,6 +173,44 @@ pub async fn store_token(
         subscription_token,
         subscriber_id
     );
-    transaction.execute(query).await?;
+    transaction.execute(query).await.map_err(StoreTokenError)?;
+    Ok(())
+}
+
+/// 手动实现的底层错误包装类型（示范 `std::error::Error::source()` 的错误链机制）。
+pub struct StoreTokenError(sqlx::Error);
+
+impl std::error::Error for StoreTokenError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+impl std::fmt::Debug for StoreTokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        error_chain_fmt(self, f)
+    }
+}
+
+impl std::fmt::Display for StoreTokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "A database failure was encountered while trying to store a subscription token."
+        )
+    }
+}
+
+/// 沿 `Error::source()` 逐级展开完整错误原因链，输出便于运维排查的格式化日志。
+pub fn error_chain_fmt(
+    e: &impl std::error::Error,
+    f: &mut std::fmt::Formatter<'_>,
+) -> std::fmt::Result {
+    writeln!(f, "{e}\n")?;
+    let mut current = e.source();
+    while let Some(cause) = current {
+        writeln!(f, "Caused by:\n\t{cause}")?;
+        current = cause.source();
+    }
     Ok(())
 }

@@ -7,3 +7,7 @@ database:
   username: "postgres"
   database_name: "newsletter"
   require_ssl: false
+email_client:
+  base_url: "localhost"
+  sender_email: "test@gmail.com"
+  timeout_milliseconds: 10000

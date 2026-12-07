@@ -85,6 +85,7 @@ jobs:
             -e APP_DATABASE__HOST=smoke-pg \
             -e APP_DATABASE__PASSWORD=password \
             -e APP_DATABASE__REQUIRE_SSL=false \
+            -e APP_EMAIL_CLIENT__AUTHORIZATION_TOKEN=smoke-test-email-token \
             zero2prod:smoke
 
           for i in $(seq 1 20); do

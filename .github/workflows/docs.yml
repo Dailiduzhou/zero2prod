@@ -1,0 +1,67 @@
+# 用 docs-v* tag 触发：把 docs/stages 下的全部阶段文稿构建为 mdBook 并发布到 GitHub Pages
+name: Docs
+
+on:
+  push:
+    tags:
+      - "docs-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build mdBook
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 10 个阶段文稿齐全
+        run: |
+          missing=0
+          for n in {01..10}; do
+            f="docs/stages/stage-$n.md"
+            if [[ ! -f "$f" ]]; then
+              echo "缺少 $f：请把 docs-v* tag 打在包含全部阶段的 main 上"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: 安装 mdBook
+        uses: peaceiris/actions-mdbook@v2
+        with:
+          mdbook-version: "0.5.4"
+
+      - name: 读取 GitHub Pages 配置
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: 组装并构建 mdBook
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_path }}
+        run: ./scripts/build_book.sh
+
+      - name: 上传 Pages 产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/book/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署
+        id: deployment
+        uses: actions/deploy-pages@v4

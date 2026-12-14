@@ -14,6 +14,9 @@ tags
 社团学习计划/
 PLAN.md
 
+# mdBook 发布用的阶段文稿草稿（迁移完成后由 docs/stages 统一承载）
+docs/stages-draft/
+
 # 本地环境变量（模板见 .env.example）
 .env
 .env.*
